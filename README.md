@@ -117,6 +117,15 @@ Then follow the
 to add both endpoints, allow IP protocol 4, and verify peer connectivity before
 forwarding traffic through the tunnel.
 
+Edit a saved tunnel interactively with either of these commands. Running
+`edit` without a name presents a numbered tunnel list; press Enter at any field
+to keep its current value.
+
+```bash
+sudo ipip-manager edit
+sudo ipip-manager edit vps1
+```
+
 ## Maintenance
 
 The forwarding scripts were copied without behavior changes from

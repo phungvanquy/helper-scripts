@@ -161,25 +161,112 @@ cmd_add() {
     echo "Saved persistently in: $file"
 }
 
-cmd_edit() {
-    [[ $# -ge 5 && $# -le 6 ]] || {
-        usage
-        exit 1
-    }
+prompt_with_default() {
+    local output_var="$1"
+    local label="$2"
+    local default_value="$3"
+    local entered_value
 
-    local name="$1"
-    local local_public="$2"
-    local remote_public="$3"
-    local local_cidr="$4"
-    local remote_tun_ip="$5"
-    local mtu="${6:-1480}"
+    printf '%s [%s]: ' "$label" "$default_value"
+    if ! IFS= read -r entered_value; then
+        echo >&2
+        die "Input cancelled."
+    fi
+
+    printf -v "$output_var" '%s' "${entered_value:-$default_value}"
+}
+
+select_tunnel_interactively() {
+    local output_var="$1"
+    local files=()
+    local file
+
+    ensure_dirs
+    for file in "$CONFIG_DIR"/*.conf; do
+        [[ -f "$file" ]] || continue
+        files+=("$file")
+    done
+
+    (( ${#files[@]} > 0 )) || die "No tunnels configured."
+
+    echo "Configured tunnels:"
+    local index tunnel_name
+    for index in "${!files[@]}"; do
+        tunnel_name="${files[$index]##*/}"
+        tunnel_name="${tunnel_name%.conf}"
+        printf '  %d) %s\n' "$((index + 1))" "$tunnel_name"
+    done
+
+    local selection selected_name
+    printf 'Tunnel to edit (name or number): '
+    if ! IFS= read -r selection; then
+        echo >&2
+        die "Input cancelled."
+    fi
+
+    if [[ "$selection" =~ ^[0-9]+$ ]] && \
+        (( selection >= 1 && selection <= ${#files[@]} )); then
+        selected_name="${files[$((selection - 1))]##*/}"
+        selected_name="${selected_name%.conf}"
+    else
+        selected_name="$selection"
+    fi
+
+    valid_name "$selected_name"
+    [[ -f "$(config_file "$selected_name")" ]] || \
+        die "Tunnel '$selected_name' does not exist."
+
+    printf -v "$output_var" '%s' "$selected_name"
+}
+
+cmd_edit() {
+    local name
+
+    case $# in
+        0)
+            select_tunnel_interactively name
+            ;;
+        1|5|6)
+            name="$1"
+            ;;
+        *)
+            usage
+            exit 1
+            ;;
+    esac
 
     valid_name "$name"
     [[ -f "$(config_file "$name")" ]] || die "Tunnel '$name' does not exist."
 
-    local old_enabled="yes"
     load_config "$name"
-    old_enabled="$ENABLED"
+
+    local old_enabled="$ENABLED"
+    local local_public remote_public local_cidr remote_tun_ip mtu
+
+    if (( $# <= 1 )); then
+        local_public="$LOCAL_PUBLIC"
+        remote_public="$REMOTE_PUBLIC"
+        local_cidr="$LOCAL_CIDR"
+        remote_tun_ip="$REMOTE_TUN_IP"
+        mtu="$MTU"
+
+        echo
+        echo "Editing tunnel '$name'. Press Enter to keep the current value."
+        prompt_with_default local_public "Local public address" "$local_public"
+        prompt_with_default remote_public "Remote public address" "$remote_public"
+        prompt_with_default local_cidr "Local tunnel CIDR" "$local_cidr"
+        prompt_with_default remote_tun_ip "Remote tunnel IP" "$remote_tun_ip"
+        prompt_with_default mtu "MTU" "$mtu"
+    else
+        local_public="$2"
+        remote_public="$3"
+        local_cidr="$4"
+        remote_tun_ip="$5"
+        mtu="${6:-1480}"
+    fi
+
+    [[ "$mtu" =~ ^[0-9]+$ ]] || die "MTU must be a number."
+    (( mtu >= 576 && mtu <= 65535 )) || die "MTU looks invalid."
 
     save_config \
         "$name" \
@@ -400,6 +487,7 @@ Usage:
   ipip-manager setup
 
   ipip-manager add <name> <local-public> <remote-public> <local-cidr> <remote-tun-ip> [mtu]
+  ipip-manager edit [name]
   ipip-manager edit <name> <local-public> <remote-public> <local-cidr> <remote-tun-ip> [mtu]
   ipip-manager delete <name>
 
@@ -450,6 +538,7 @@ Examples on remote VPS2:
 Notes:
   - Interface names are limited to 15 characters.
   - Default MTU is 1480.
+  - Run 'edit' with no values to select a tunnel and edit it interactively.
   - IPIP uses IP protocol 4.
   - This script does NOT modify your firewall automatically.
 EOF
