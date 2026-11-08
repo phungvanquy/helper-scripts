@@ -8,6 +8,7 @@ Reusable server scripts. Deployment guides live in
 | [UDP manager](relays/port-forwarding/udp-manager.sh) | UDP port forwarding for WireGuard, AmneziaWG, and other UDP services | `relay-udp-manager` |
 | [TCP/UDP manager](relays/port-forwarding/tcp-udp-manager.sh) | Applies every mapping to both TCP and UDP | `relay-tcp-udp-manager` |
 | [IPIP manager](ipip_tunnels_manager.sh) | IPIP tunnels with systemd persistence | `ipip-manager` |
+| [IPv4-over-IPv6 manager](ipip6_tunnels_manager.sh) | IPv4 traffic over IPv6 (IPIP6 / 4in6), with systemd persistence | `ipip6-manager` |
 
 ## Quick relay setup
 
@@ -126,8 +127,59 @@ sudo ipip-manager edit
 sudo ipip-manager edit vps1
 ```
 
+## IPv4 over IPv6 (IPIP6)
+
+Install on **both** Linux endpoints with Bash, curl, sudo/root, iproute2,
+Python 3, kmod (`modprobe`), systemd, and kernel `ip6_tunnel` support. Install
+`ping` for the peer tests. Python uses only its standard library.
+
+```bash
+curl -fL https://raw.githubusercontent.com/phungvanquy/helper-scripts/main/ipip6_tunnels_manager.sh -o ipip6-manager.sh && sudo bash ipip6-manager.sh setup
+```
+
+This installs `/usr/local/sbin/ipip6-manager` and enables
+`ipip6-manager.service` to restore enabled tunnels after reboot. Saved
+configurations live in `/etc/ipip6-manager/tunnels/`.
+
+Replace the documentation IPv6 addresses below with your servers' reachable
+IPv6 addresses. The local endpoint must already be assigned to the host.
+Choose unused interface names and an IPv4 subnet that does not overlap
+existing routes. On the relay:
+
+```bash
+sudo ipip6-manager add origin6 \
+  2001:db8:1::10 2001:db8:2::20 10.78.0.1/30 10.78.0.2
+```
+
+On the origin:
+
+```bash
+sudo ipip6-manager add relay6 \
+  2001:db8:2::20 2001:db8:1::10 10.78.0.2/30 10.78.0.1
+```
+
+Permit IPv6 Next Header 4, ICMPv6, and the inner IPv4 traffic in host/provider
+firewalls. Then run `sudo ipip6-manager test origin6` on the relay and
+`sudo ipip6-manager test relay6` on the origin. Forward client traffic to the
+origin's private IPv4 tunnel address, `10.78.0.2`.
+
+The manager configures tunnel interfaces and persistence. It does not configure
+firewall rules or IP forwarding, and the tunnel provides no encryption or
+authentication. The default inner MTU is 1460 for a 1500-byte IPv6 path, with
+`encaplimit none`; lower it on both ends for a smaller path MTU.
+
+The installer above downloads the current `main` version. The
+[IPv4-over-IPv6 guide](https://github.com/phungvanquy/Usefull_Resources/blob/main/VPN/relays/tunnels/ipip6/README.md)
+provides a pinned download, manual setup, firewall/forwarding examples, and
+diagnostics.
+
 ## Maintenance
 
 The forwarding scripts were copied without behavior changes from
 Usefull_Resources commit `41dbdcb5a6d684b6a83472e302389ab979399980`. When updating them,
 also update the matching copies and pinned download revision in its VPN guide.
+
+The IPIP6 manager was copied without behavior changes from Usefull_Resources
+commit `574a518131a2b821e73cb9ded4ce8ad325c70b96`. Keep it synchronized with
+`VPN/relays/tunnels/ipip6/manager.sh` and update the pinned download revision in
+the IPv4-over-IPv6 guide when changing it.
