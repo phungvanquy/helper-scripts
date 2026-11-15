@@ -9,6 +9,7 @@ Reusable server scripts. Deployment guides live in
 | [TCP/UDP manager](relays/port-forwarding/tcp-udp-manager.sh) | Applies every mapping to both TCP and UDP | `relay-tcp-udp-manager` |
 | [IPIP manager](ipip_tunnels_manager.sh) | IPIP tunnels with systemd persistence | `ipip-manager` |
 | [IPv4-over-IPv6 manager](ipip6_tunnels_manager.sh) | IPv4 traffic over IPv6 (IPIP6 / 4in6), with systemd persistence | `ipip6-manager` |
+| [FOU manager](fou_tunnels_manager.sh) | IPv4 over UDP, with managed FOU receivers and systemd persistence | `fou-manager` |
 
 ## Quick relay setup
 
@@ -173,6 +174,48 @@ The installer above downloads the current `main` version. The
 provides a pinned download, manual setup, firewall/forwarding examples, and
 diagnostics.
 
+## FOU tunnels (IPv4 over UDP)
+
+Install on **both** Linux endpoints with Bash, curl, sudo/root, Python 3.8 or
+newer, iproute2 with JSON support for `ip fou show`, kmod (`modprobe`), systemd,
+and kernel `fou` and `ipip` support. Install `ping` for peer tests. Python uses
+only its standard library.
+
+```bash
+curl -fL https://raw.githubusercontent.com/phungvanquy/helper-scripts/main/fou_tunnels_manager.sh -o fou-manager.sh && sudo bash fou-manager.sh setup
+```
+
+This installs `/usr/local/sbin/fou-manager` and enables `fou-manager.service`
+to restore enabled tunnels and their UDP receivers after reboot. Saved
+configurations live in `/etc/fou-manager/tunnels/`.
+
+Replace the documentation addresses with your servers' reachable IPv4
+addresses; the local outer address must already be assigned to the host.
+Choose unused interface names, UDP ports, and an inner subnet. On the relay:
+
+```bash
+sudo fou-manager add originf \
+  203.0.113.10 198.51.100.20 10.79.0.1/30 10.79.0.2 5555 6666
+```
+
+On the origin, reverse the addresses and ports:
+
+```bash
+sudo fou-manager add relayf \
+  198.51.100.20 203.0.113.10 10.79.0.2/30 10.79.0.1 6666 5555
+```
+
+Allow UDP from the peer to port 5555 on the relay and port 6666 on the origin,
+plus the required inner traffic. Then run `sudo fou-manager test originf` on
+the relay and `sudo fou-manager test relayf` on the origin before forwarding
+traffic to `10.79.0.2`. The manager does not change firewall rules or IP
+forwarding. FOU provides no encryption or authentication.
+
+The installer above downloads the current `main` version. The
+[FOU guide](https://github.com/phungvanquy/Usefull_Resources/blob/main/VPN/relays/tunnels/fou/README.md)
+provides a pinned download, management commands, firewall/forwarding examples,
+MTU guidance, and diagnostics.
+
 ## Maintenance
 
 The forwarding scripts were copied without behavior changes from
@@ -183,3 +226,8 @@ The IPIP6 manager was copied without behavior changes from Usefull_Resources
 commit `574a518131a2b821e73cb9ded4ce8ad325c70b96`. Keep it synchronized with
 `VPN/relays/tunnels/ipip6/manager.sh` and update the pinned download revision in
 the IPv4-over-IPv6 guide when changing it.
+
+The FOU manager was copied without behavior changes from Usefull_Resources
+commit `900ce5ca0ecee1324220dfbaf083fbd00ebe3ede`. Keep it synchronized with
+`VPN/relays/tunnels/fou/manager.sh` and update the pinned download revision in
+the FOU guide when changing it.
