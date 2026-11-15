@@ -9,6 +9,7 @@ Reusable server scripts. Deployment guides live in
 | [TCP/UDP manager](relays/port-forwarding/tcp-udp-manager.sh) | Applies every mapping to both TCP and UDP | `relay-tcp-udp-manager` |
 | [IPIP manager](ipip_tunnels_manager.sh) | IPIP tunnels with systemd persistence | `ipip-manager` |
 | [IPv4-over-IPv6 manager](ipip6_tunnels_manager.sh) | IPv4 traffic over IPv6 (IPIP6 / 4in6), with systemd persistence | `ipip6-manager` |
+| [GRE manager](gre_tunnels_manager.sh) | IPv4 GRE tunnels with systemd persistence | `gre-manager` |
 | [FOU manager](fou_tunnels_manager.sh) | IPv4 over UDP, with managed FOU receivers and systemd persistence | `fou-manager` |
 
 ## Quick relay setup
@@ -174,6 +175,48 @@ The installer above downloads the current `main` version. The
 provides a pinned download, manual setup, firewall/forwarding examples, and
 diagnostics.
 
+## GRE tunnels
+
+Install on **both** Linux endpoints with Bash, curl, sudo/root, iproute2,
+kmod (`modprobe`), systemd, and kernel `ip_gre` support. Install `ping` for
+peer tests.
+
+```bash
+curl -fL https://raw.githubusercontent.com/phungvanquy/helper-scripts/main/gre_tunnels_manager.sh -o gre-manager.sh && sudo bash gre-manager.sh setup
+```
+
+This installs `/usr/local/sbin/gre-manager` and enables `gre-manager.service`
+to restore enabled tunnels after reboot. Saved configurations live in
+`/etc/gre-manager/tunnels/`.
+
+Replace the documentation addresses with your servers' reachable IPv4
+addresses; the local outer address must already be assigned to the host.
+Choose unused interface names and an inner subnet, especially if also running
+IPIP. On the relay:
+
+```bash
+sudo gre-manager add origin \
+  203.0.113.10 198.51.100.20 10.77.0.1/30 10.77.0.2
+```
+
+On the origin:
+
+```bash
+sudo gre-manager add relay \
+  198.51.100.20 203.0.113.10 10.77.0.2/30 10.77.0.1
+```
+
+Allow **IP protocol 47 (GRE)** between the outer addresses in host/provider
+firewalls, plus the required inner traffic. GRE has no TCP or UDP port. Then
+run `sudo gre-manager test origin` on the relay and `sudo gre-manager test relay`
+on the origin before forwarding traffic to `10.77.0.2`. The manager does not
+change firewall rules or IP forwarding, and GRE provides no encryption.
+
+The installer above downloads the current `main` version. The
+[GRE guide](https://github.com/phungvanquy/Usefull_Resources/blob/main/VPN/relays/tunnels/gre/README.md)
+provides a pinned download, management commands, firewall/forwarding examples,
+MTU guidance, and diagnostics.
+
 ## FOU tunnels (IPv4 over UDP)
 
 Install on **both** Linux endpoints with Bash, curl, sudo/root, Python 3.8 or
@@ -231,3 +274,8 @@ The FOU manager was copied without behavior changes from Usefull_Resources
 commit `900ce5ca0ecee1324220dfbaf083fbd00ebe3ede`. Keep it synchronized with
 `VPN/relays/tunnels/fou/manager.sh` and update the pinned download revision in
 the FOU guide when changing it.
+
+The GRE manager was copied without behavior changes from Usefull_Resources
+commit `09c11f799326591ba7408e3c3028f66eecdc4704`. Keep it synchronized with
+`VPN/relays/tunnels/gre/manager.sh` and update the pinned download revision in
+the GRE guide when changing it.
