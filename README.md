@@ -11,6 +11,7 @@ Reusable server scripts. Deployment guides live in
 | [IPv4-over-IPv6 manager](ipip6_tunnels_manager.sh) | IPv4 traffic over IPv6 (IPIP6 / 4in6), with systemd persistence | `ipip6-manager` |
 | [GRE manager](gre_tunnels_manager.sh) | IPv4 GRE tunnels with systemd persistence | `gre-manager` |
 | [FOU manager](fou_tunnels_manager.sh) | IPv4 over UDP, with managed FOU receivers and systemd persistence | `fou-manager` |
+| [IPsec manager](ipsec_tunnels_manager.sh) | Layer 3 IPv4 with static ESP-NULL, SHA-256 integrity, and systemd persistence; no IKE or encryption | `ipsec-manager` |
 
 ## Quick relay setup
 
@@ -259,6 +260,63 @@ The installer above downloads the current `main` version. The
 provides a pinned download, management commands, firewall/forwarding examples,
 MTU guidance, and diagnostics.
 
+## Raw IPsec tunnels (Layer 3 only)
+
+Install on **both** Linux endpoints with Bash, curl, sudo/root, Python 3.8 or
+newer, iproute2, kmod (`modprobe`), systemd, and Linux 5.1+ with XFRM interfaces,
+ESP-NULL, and HMAC-SHA-256 support. Install `ping` for peer tests. Python uses
+only its standard library.
+
+```bash
+curl -fL https://raw.githubusercontent.com/phungvanquy/helper-scripts/main/ipsec_tunnels_manager.sh -o ipsec-manager.sh && sudo bash ipsec-manager.sh setup
+```
+
+This installs `/usr/local/sbin/ipsec-manager` and enables
+`ipsec-manager.service` to restore enabled tunnels after reboot. Saved
+configurations, including authentication keys, live in the root-only directory
+`/etc/ipsec-manager/tunnels/`.
+
+Generate one authentication key on the relay:
+
+```bash
+sudo ipsec-manager keygen /root/ipsec-peer.key
+```
+
+Securely copy that same file to `/root/ipsec-peer.key` on the origin. Keep it
+owned by root with mode 0600 on both hosts. Replace the documentation addresses
+below with your servers' reachable IPv4 addresses; the local outer address
+must already be assigned outside the managed tunnel. Choose unused interface
+names and an inner subnet. On the relay:
+
+```bash
+sudo ipsec-manager add origin \
+  203.0.113.10 198.51.100.20 10.80.0.1/30 10.80.0.2 \
+  --key-file /root/ipsec-peer.key
+```
+
+On the origin, reverse the addresses:
+
+```bash
+sudo ipsec-manager add relay \
+  198.51.100.20 203.0.113.10 10.80.0.2/30 10.80.0.1 \
+  --key-file /root/ipsec-peer.key
+```
+
+Allow **IP protocol 50 (ESP)** between the outer addresses in host/provider
+firewalls, plus the required inner traffic. Then run `sudo ipsec-manager test origin`
+on the relay and `sudo ipsec-manager test relay` on the origin. The manager
+does not change firewall rules or IP forwarding. Forwarded clients
+must be SNATed to the relay's tunnel address to match the protected addresses.
+
+ESP-NULL authenticates packets without encrypting their contents. Keys are
+managed manually, and IPsec anti-replay is disabled. There is no IKE daemon,
+UDP encapsulation, or NAT traversal; UDP ports 500/4500 are not needed.
+
+The installer above downloads the current `main` version. The
+[IPsec guide](https://github.com/phungvanquy/Usefull_Resources/blob/main/VPN/relays/tunnels/ipsec/README.md)
+provides a pinned download, management commands, firewall/forwarding examples,
+MTU guidance, and diagnostics.
+
 ## Maintenance
 
 The forwarding scripts were copied without behavior changes from
@@ -279,3 +337,8 @@ The GRE manager was copied without behavior changes from Usefull_Resources
 commit `09c11f799326591ba7408e3c3028f66eecdc4704`. Keep it synchronized with
 `VPN/relays/tunnels/gre/manager.sh` and update the pinned download revision in
 the GRE guide when changing it.
+
+The IPsec manager was copied without behavior changes from Usefull_Resources
+commit `63211c3ebd259a13bd851383189a6c1103934163`. Keep it synchronized with
+`VPN/relays/tunnels/ipsec/manager.sh` and update the pinned download revision in
+the IPsec guide when changing it.
